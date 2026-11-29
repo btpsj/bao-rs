@@ -170,8 +170,8 @@ unsafe fn timer0_irq() {
 /// 0. Enable TIMER0 interrupt registers
 /// 1. Enable the TIMER0 interrupt line on VexRiscv
 /// 2. Enable machine external interrupts with RISC-V mie register
-/// ~3. Enable global registers for RISC-V~
-///     DONT enable global interrupts just yet
+/// ~~~3. Enable global registers for RISC-V~~~
+/// DONT enable global interrupts just yet
 fn timer_irq_setup(timer: &mut Timer0<Periodic>) {
     // boot1 leaves event pending so if we don't clear it
     // An interrupt fires immediately after enabling global interrupts
