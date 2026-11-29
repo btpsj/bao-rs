@@ -3,7 +3,7 @@ use core::marker::PhantomData;
 use bitbybit::bitfield;
 use derive_mmio::Mmio;
 
-const TIMER0_IRQ: u32 = 30;
+pub(crate) const TIMER0_IRQ: u32 = 30;
 const TIMER0_BASE: usize = 0xe001_c000;
 
 #[bitfield(u32)]
