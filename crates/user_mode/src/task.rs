@@ -1,5 +1,6 @@
 use core::{arch::asm, mem::offset_of, sync::atomic::AtomicUsize};
 
+use riscv::register::mstatus;
 use riscv_rt::TrapFrame;
 
 use preemp_switch::task::{STACK_SIZE, task_a, task_b, top_of_stack};
@@ -7,9 +8,9 @@ use preemp_switch::task::{STACK_SIZE, task_a, task_b, top_of_stack};
 pub static CURRENT: AtomicUsize = AtomicUsize::new(0);
 pub const N_TASKS: usize = 3;
 pub static mut TASKS: [Task; N_TASKS] = [
-    Task::new(0, task_a),
-    Task::new(1, task_b),
-    Task::new(2, task_imp),
+    Task::new(0, Mode::Machine, task_a),
+    Task::new(1, Mode::Machine, task_b),
+    Task::new(2, Mode::User, task_user),
 ];
 
 #[repr(C)]
@@ -75,18 +76,25 @@ impl Context {
     }
 }
 
+pub enum Mode {
+    Machine,
+    User,
+}
+
 pub struct Task {
     _id: usize,
     stack: [u8; STACK_SIZE],
+    mode: Mode,
     pub entry: fn() -> !,
     pub context: Context,
 }
 
 impl Task {
-    pub const fn new(_id: usize, entry: fn() -> !) -> Self {
+    pub const fn new(_id: usize, mode: Mode, entry: fn() -> !) -> Self {
         Task {
             _id,
             stack: [0u8; _],
+            mode,
             entry,
             context: Context::new(),
         }
@@ -99,16 +107,30 @@ impl Task {
     // Machine Previous Priviledge, target priviledge after mret
     // 0b11 is machine mode
     const MPP_MACHINE: usize = 0b11 << 11;
+    const MPP_USER: usize = 0b00 << 11;
 
     pub fn seed(&mut self) {
         self.context.sp = top_of_stack(&self.stack);
         self.context.mepc = self.entry as *const () as usize;
-        self.context.mstatus = Self::MPIE | Self::MPP_MACHINE;
+        match self.mode {
+            Mode::Machine => self.context.mstatus = Self::MPIE | Self::MPP_MACHINE,
+            Mode::User => self.context.mstatus = Self::MPIE | Self::MPP_USER,
+        }
     }
 }
 
-fn task_imp() -> ! {
+pub fn task_imp() -> ! {
     unsafe {
         asm!("unimp", options(noreturn));
+    }
+}
+
+pub fn task_user() -> ! {
+    let mut x = 0;
+    loop {
+        x += core::hint::black_box(1);
+        if x == 50_000_000 {
+            let _ = mstatus::read().bits();
+        }
     }
 }
