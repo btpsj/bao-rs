@@ -13,7 +13,7 @@ pub static CURRENT: AtomicUsize = AtomicUsize::new(0);
 pub const N_TASKS: usize = 2;
 pub static mut TASKS: [Task; N_TASKS] = [Task::new(0, task_a), Task::new(1, task_b)];
 
-const STACK_SIZE: usize = 4096;
+pub const STACK_SIZE: usize = 4096;
 
 #[unsafe(naked)]
 pub unsafe extern "C" fn context_switch(curr_a0: *mut Context, next_a1: *const Context) {
@@ -130,12 +130,20 @@ impl Task {
         }
     }
     pub fn seed(&mut self) {
-        // RISCV calling convention is that sp must be a multiple of 16
-        // "& !15" clears the lower bits to make sure that it is always a multiple of 16
-        let top = ((&raw mut self.stack) as usize + STACK_SIZE) & !15;
-        self.context.sp = top;
+        self.context.sp = top_of_stack(&self.stack);
         self.context.ra = task_start as *const () as usize;
     }
+}
+
+/// Return the address of the top of the stack.
+/// 
+/// RISC-V convention is that stack grows downwards so we need the "top"
+/// to initialize sp
+/// RISC-V calling convention is that sp must be a multiple of 16
+/// "& !15" clears the lower bits to make sure that it is always a multiple of 16
+#[inline]
+pub fn top_of_stack(stack: &[u8]) -> usize {
+    (stack.as_ptr() as usize + stack.len()) & !15
 }
 
 extern "C" fn task_start() -> ! {
@@ -144,14 +152,14 @@ extern "C" fn task_start() -> ! {
     entry()
 }
 
-fn task_a() -> ! {
+pub fn task_a() -> ! {
     loop {
         print!("A");
         McycleDelay::new(CPU_HZ).delay_ms(200);
     }
 }
 
-fn task_b() -> ! {
+pub fn task_b() -> ! {
     loop {
         print!("B");
         McycleDelay::new(CPU_HZ).delay_ms(200);
