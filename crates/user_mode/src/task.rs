@@ -1,12 +1,16 @@
-use core::{mem::offset_of, sync::atomic::AtomicUsize};
+use core::{arch::asm, mem::offset_of, sync::atomic::AtomicUsize};
 
 use riscv_rt::TrapFrame;
 
 use preemp_switch::task::{STACK_SIZE, task_a, task_b, top_of_stack};
 
 pub static CURRENT: AtomicUsize = AtomicUsize::new(0);
-pub const N_TASKS: usize = 2;
-pub static mut TASKS: [Task; N_TASKS] = [Task::new(0, task_a), Task::new(1, task_b)];
+pub const N_TASKS: usize = 3;
+pub static mut TASKS: [Task; N_TASKS] = [
+    Task::new(0, task_a),
+    Task::new(1, task_b),
+    Task::new(2, task_imp),
+];
 
 #[repr(C)]
 pub struct Context {
@@ -100,5 +104,11 @@ impl Task {
         self.context.sp = top_of_stack(&self.stack);
         self.context.mepc = self.entry as *const () as usize;
         self.context.mstatus = Self::MPIE | Self::MPP_MACHINE;
+    }
+}
+
+fn task_imp() -> ! {
+    unsafe {
+        asm!("unimp", options(noreturn));
     }
 }
