@@ -19,7 +19,7 @@ use riscv::register::{
 };
 use riscv_rt::core_interrupt;
 
-use preemp_switch::{CPU_HZ, print::UART, println};
+use preemp_switch::{CPU_HZ, print, print::UART, println};
 
 use user_mode::{
     task::{CURRENT, Context, N_TASKS, TASKS},
@@ -51,6 +51,10 @@ unsafe fn timer0_irq() {
     let next = (curr + 1) % N_TASKS;
     CURRENT.store(next, Relaxed);
     unsafe {
+        // print the priviledge of the current task
+        // 0b00 [0] = User
+        // 0b11 = [3] = Machine
+        print!("[{}]", ({ TASKS[curr].context.mstatus } >> 11) & 3);
         mscratch::write(&raw const TASKS[next].context as usize);
     }
 }
