@@ -11,3 +11,4 @@ riscv-rt = { version = "0.18.0", features = ["single-hart", "memory"] }
 riscv = { version = "0.16.1", features = ["critical-section-single-hart"] }
 panic-halt = "1.0.0"
 critical-section = "1.2.0"
+embedded-hal = "1.0.0"

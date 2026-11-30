@@ -1368,6 +1368,7 @@ name = "user_mode"
 version = "0.1.0"
 dependencies = [
  "critical-section",
+ "embedded-hal",
  "firmware",
  "panic-halt",
  "preemp_switch",
