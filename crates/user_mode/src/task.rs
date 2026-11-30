@@ -89,7 +89,7 @@ pub struct Task {
     _id: usize,
     stack: [u8; STACK_SIZE],
     mode: Mode,
-    status: Status,
+    pub status: Status,
     pub entry: fn() -> !,
     pub context: Context,
 }
