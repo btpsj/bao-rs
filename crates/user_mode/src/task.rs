@@ -1,6 +1,5 @@
 use core::{arch::asm, mem::offset_of, sync::atomic::AtomicUsize};
 
-use riscv::register::mstatus;
 use riscv_rt::TrapFrame;
 
 use preemp_switch::task::{STACK_SIZE, task_a, task_b, top_of_stack};
@@ -125,12 +124,27 @@ pub fn task_imp() -> ! {
     }
 }
 
+pub const ECALL_PRINT: usize = 0;
+pub const ECALL_SLEEP: usize = 1;
+
 pub fn task_user() -> ! {
-    let mut x = 0;
+    let msg = "U";
+
     loop {
-        x += core::hint::black_box(1);
-        if x == 50_000_000 {
-            let _ = mstatus::read().bits();
+        let _n: usize;
+        unsafe {
+            asm!(
+                "ecall",
+                in("a7") ECALL_PRINT,
+                inlateout("a0") 0usize => _n,
+                in("a1") msg.as_ptr(),
+                in("a2") msg.len(),
+            );
+            asm!(
+                "ecall",
+                in("a7") ECALL_SLEEP,
+                lateout("a0") _,
+            );
         }
     }
 }

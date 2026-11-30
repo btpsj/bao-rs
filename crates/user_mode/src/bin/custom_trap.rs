@@ -1,8 +1,9 @@
 #![no_std]
 #![no_main]
 
-use core::sync::atomic::Ordering::Relaxed;
+use core::{slice, sync::atomic::Ordering::Relaxed};
 
+use embedded_hal::delay::DelayNs;
 use firmware::{
     peripherals::Peripherals,
     timer0::{Periodic, Timer0},
@@ -10,19 +11,22 @@ use firmware::{
     vexriscv,
 };
 use panic_halt as _;
-use riscv::register::{
-    mcause,
-    medeleg::{self, Medeleg},
-    mepc,
-    mideleg::{self, Mideleg},
-    mie, mscratch, mtval,
+use riscv::{
+    delay::McycleDelay,
+    register::{
+        mcause,
+        medeleg::{self, Medeleg},
+        mepc,
+        mideleg::{self, Mideleg},
+        mie, mscratch, mtval,
+    },
 };
-use riscv_rt::core_interrupt;
+use riscv_rt::{TrapFrame, core_interrupt, exception};
 
 use preemp_switch::{CPU_HZ, print, print::UART, println};
 
 use user_mode::{
-    task::{CURRENT, Context, N_TASKS, TASKS},
+    task::{CURRENT, Context, ECALL_PRINT, ECALL_SLEEP, N_TASKS, TASKS},
     trap::restore_context,
 };
 
@@ -40,6 +44,69 @@ fn ExceptionHandler(_trap_frame: &mut riscv_rt::TrapFrame) {
         unsafe { (*context).mstatus },
     );
     loop {}
+}
+
+enum EnvCall {
+    Print {
+        _fd: usize,
+        ptr: *const u8,
+        len: usize,
+    },
+    Sleep,
+}
+
+impl TryFrom<&TrapFrame> for EnvCall {
+    type Error = usize;
+
+    fn try_from(value: &TrapFrame) -> Result<Self, Self::Error> {
+        match value.a7 {
+            ECALL_PRINT => Ok(EnvCall::Print {
+                _fd: value.a0,
+                ptr: value.a1 as *const u8,
+                len: value.a2,
+            }),
+            ECALL_SLEEP => Ok(EnvCall::Sleep),
+            _ => Err(value.a7),
+        }
+    }
+}
+
+#[exception(riscv::interrupt::Exception::UserEnvCall)]
+unsafe fn ecall_handler(trap_frame: &mut riscv_rt::TrapFrame) {
+    // Advance mepc past the call so it doesn't get recalled
+    // We can't use:
+    // unsafe {
+    //     mepc::write(mepc::read() + 4);
+    // }
+    // Because mepc is restored in restore_context from Context
+    let context = mscratch::read() as *mut Context;
+    unsafe { (*context).mepc += 4 };
+
+    // RISC-V ABI, a7 contains the ecall argument
+    match EnvCall::try_from(&*trap_frame) {
+        Ok(EnvCall::Print { _fd: _, ptr, len }) => {
+            const MAX_PRINT_LEN: usize = 256;
+            let start = ptr as usize;
+            // fail is null pointer, above the print len limit, or pointer + len would lead to overflow
+            if ptr.is_null() || len > MAX_PRINT_LEN || start.checked_add(len).is_none() {
+                trap_frame.a0 = usize::MAX;
+                return;
+            }
+            let bytes = unsafe { slice::from_raw_parts(ptr, len) };
+            if let Ok(s) = str::from_utf8(bytes) {
+                print!("{}", s);
+            }
+            trap_frame.a0 = len;
+        }
+        Ok(EnvCall::Sleep) => {
+            McycleDelay::new(CPU_HZ).delay_ms(250);
+            trap_frame.a0 = 0;
+        }
+        Err(ecall) => {
+            println!("ERROR: Unknown ecall, {}", ecall);
+            trap_frame.a0 = usize::MAX;
+        }
+    }
 }
 
 #[core_interrupt(riscv::interrupt::Interrupt::MachineExternal)]
