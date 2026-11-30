@@ -75,6 +75,11 @@ impl Context {
     }
 }
 
+pub enum Status {
+    Running,
+    Dead,
+}
+
 pub enum Mode {
     Machine,
     User,
@@ -84,6 +89,7 @@ pub struct Task {
     _id: usize,
     stack: [u8; STACK_SIZE],
     mode: Mode,
+    status: Status,
     pub entry: fn() -> !,
     pub context: Context,
 }
@@ -94,6 +100,7 @@ impl Task {
             _id,
             stack: [0u8; _],
             mode,
+            status: Status::Running,
             entry,
             context: Context::new(),
         }
@@ -131,20 +138,31 @@ pub fn task_user() -> ! {
     let msg = "U";
 
     loop {
-        let _n: usize;
-        unsafe {
-            asm!(
-                "ecall",
-                in("a7") ECALL_PRINT,
-                inlateout("a0") 0usize => _n,
-                in("a1") msg.as_ptr(),
-                in("a2") msg.len(),
-            );
-            asm!(
-                "ecall",
-                in("a7") ECALL_SLEEP,
-                lateout("a0") _,
-            );
-        }
+        print(msg);
+        sleep();
+    }
+}
+
+fn print(msg: &str) -> usize {
+    let n: usize;
+    unsafe {
+        asm!(
+            "ecall",
+            in("a7") ECALL_PRINT,
+            inlateout("a0") 0usize => n,
+            in("a1") msg.as_ptr(),
+            in("a2") msg.len(),
+        );
+    }
+    n
+}
+
+fn sleep() {
+    unsafe {
+        asm!(
+            "ecall",
+            in("a7") ECALL_SLEEP,
+            lateout("a0") _,
+        );
     }
 }
